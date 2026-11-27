@@ -1,0 +1,304 @@
+// SAKHANET WHATSAPP CENTER — Prisma Schema
+// Default: SQLite for zero-config local deployment.
+// Easy PostgreSQL Migration: Change provider = "postgresql" and update DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(uuid())
+  username     String     @unique
+  email        String?    @unique
+  fullName     String     @map("full_name")
+  passwordHash String     @map("password_hash")
+  role         String     @default("ADMIN") // ADMIN | OPERATOR | VIEWER
+  isActive     Boolean    @default(true) @map("is_active")
+  lastLoginAt  DateTime?  @map("last_login_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  deletedAt    DateTime?  @map("deleted_at")
+
+  apiKeys      ApiKey[]
+  auditLogs    AuditLog[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model ApiKey {
+  id          String    @id @default(uuid())
+  name        String
+  keyPrefix   String    @map("key_prefix")
+  keyHash     String    @unique @map("key_hash")
+  scopes      String    @default("messages:write,messages:read,templates:read")
+  isActive    Boolean   @default(true) @map("is_active")
+  lastUsedAt  DateTime? @map("last_used_at")
+  expiresAt   DateTime? @map("expires_at")
+  userId      String?   @map("user_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([isActive])
+  @@map("api_keys")
+}
+
+model WhatsappSession {
+  id                   String    @id @default(uuid())
+  sessionKey           String    @unique @map("session_key")
+  label                String    @default("SakhaNet Primary Gateway")
+  status               String    @default("DISCONNECTED") // DISCONNECTED | WAITING FOR QR | CONNECTING | CONNECTED | RECONNECTING | LOGGED OUT | ERROR
+  phoneNumber          String?   @map("phone_number")
+  pushName             String?   @map("push_name")
+  jid                  String?
+  lastConnectedAt      DateTime? @map("last_connected_at")
+  lastDisconnectedAt   DateTime? @map("last_disconnected_at")
+  lastDisconnectReason String?   @map("last_disconnect_reason")
+  reconnectAttempts    Int       @default(0) @map("reconnect_attempts")
+  uptimeStartedAt      DateTime? @map("uptime_started_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@map("whatsapp_sessions")
+}
+
+model Customer {
+  id           String    @id @default(uuid())
+  customerCode String    @unique @map("customer_code")
+  name         String
+  phone        String
+  packageName  String    @default("Paket 5MB") @map("package_name")
+  monthlyFee   Int       @default(100000) @map("monthly_fee")
+  dueDay       Int?      @map("due_day") // 1..31 untuk tanggal jatuh tempo bulanan, null jika Biasa
+  serviceState String    @default("ACTIVE") @map("service_state") // ACTIVE | ISOLATED | SUSPENDED
+  groupTag     String    @default("general") @map("group_tag")
+  waConsent    Boolean   @default(true) @map("wa_consent")
+  consentAt    DateTime? @map("consent_at")
+  notes        String?
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  messages     Message[]
+
+  @@index([phone])
+  @@index([customerCode])
+  @@index([serviceState])
+  @@index([dueDay])
+  @@index([waConsent])
+  @@map("customers")
+}
+
+model MessageTemplate {
+  id              String           @id @default(uuid())
+  slug            String           @unique
+  name            String
+  category        String           @default("billing") // billing | reminder | payment | network | support | general
+  content         String
+  variables       String           @default("[]") // JSON array of variable names
+  mediaUrl        String?          @map("media_url")
+  mediaType       String?          @map("media_type") // image | document
+  mediaName       String?          @map("media_name")
+  isActive        Boolean          @default(true) @map("is_active")
+  isSystem        Boolean          @default(false) @map("is_system")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  deletedAt       DateTime?        @map("deleted_at")
+
+  messages        Message[]
+  automationRules AutomationRule[]
+
+  @@index([category])
+  @@index([isActive])
+  @@map("message_templates")
+}
+
+model Message {
+  id             String           @id @default(uuid())
+  messageCode    String           @unique @map("message_code") // e.g. SKN-WA-00001
+  customerId     String?          @map("customer_id")
+  customerCode   String?          @map("customer_code")
+  recipientName  String?          @map("recipient_name")
+  recipientPhone String           @map("recipient_phone")
+  category       String           @default("billing")
+  templateId     String?          @map("template_id")
+  body           String
+  mediaUrl       String?          @map("media_url")
+  mediaType      String?          @map("media_type") // image | document
+  mediaName      String?          @map("media_name")
+  status         String           @default("QUEUED") // QUEUED | PROCESSING | SENT | DELIVERED | READ | FAILED | CANCELLED
+  providerMsgId  String?          @map("provider_msg_id")
+  idempotencyKey String?          @unique @map("idempotency_key")
+  source         String           @default("dashboard") // dashboard | api | automation | schedule
+  errorMessage   String?          @map("error_message")
+  scheduledAt    DateTime?        @map("scheduled_at")
+  queuedAt       DateTime         @default(now()) @map("queued_at")
+  sentAt         DateTime?        @map("sent_at")
+  deliveredAt    DateTime?        @map("delivered_at")
+  readAt         DateTime?        @map("read_at")
+  failedAt       DateTime?        @map("failed_at")
+  cancelledAt    DateTime?        @map("cancelled_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  customer       Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  template       MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  queueJob       MessageQueue?
+
+  @@index([recipientPhone])
+  @@index([customerCode])
+  @@index([status])
+  @@index([createdAt])
+  @@map("messages")
+}
+
+model MessageQueue {
+  id            String    @id @default(uuid())
+  messageId     String    @unique @map("message_id")
+  status        String    @default("PENDING") // PENDING | PROCESSING | COMPLETED | FAILED | DEAD_LETTER | CANCELLED
+  priority      Int       @default(5) // 1 = highest, 5 = normal, 10 = low
+  attempts      Int       @default(0)
+  maxRetries    Int       @default(3) @map("max_retries")
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  lockedAt      DateTime? @map("locked_at")
+  lastError     String?   @map("last_error")
+  completedAt   DateTime? @map("completed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  message       Message   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt, priority])
+  @@map("message_queue")
+}
+
+model ScheduledCampaign {
+  id              String    @id @default(uuid())
+  title           String
+  groupTag        String    @default("all") @map("group_tag")
+  serviceState    String?   @map("service_state") // null | ACTIVE | ISOLATED | SUSPENDED
+  category        String    @default("billing")
+  templateId      String?   @map("template_id")
+  message         String
+  mediaUrl        String?   @map("media_url")
+  mediaType       String?   @map("media_type") // image | document
+  mediaName       String?   @map("media_name")
+  recurrence      String    @default("ONCE") // ONCE | DAILY | MONTHLY
+  scheduledAt     DateTime  @map("scheduled_at")
+  nextRunAt       DateTime  @map("next_run_at")
+  lastRunAt       DateTime? @map("last_run_at")
+  status          String    @default("SCHEDULED") // SCHEDULED | PROCESSING | COMPLETED | CANCELLED | FAILED
+  totalRecipients Int       @default(0) @map("total_recipients")
+  lastError       String?   @map("last_error")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([status, nextRunAt])
+  @@map("scheduled_campaigns")
+}
+
+model WebhookEndpoint {
+  id              String       @id @default(uuid())
+  name            String
+  url             String
+  secretEncrypted String       @map("secret_encrypted")
+  events          String       @default("[\"message.sent\",\"message.failed\",\"whatsapp.connected\",\"whatsapp.disconnected\"]") // JSON array
+  isActive        Boolean      @default(true) @map("is_active")
+  timeoutMs       Int          @default(8000) @map("timeout_ms")
+  maxRetries      Int          @default(3) @map("max_retries")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+  deletedAt       DateTime?    @map("deleted_at")
+
+  logs            WebhookLog[]
+
+  @@index([isActive])
+  @@map("webhook_endpoints")
+}
+
+model WebhookLog {
+  id            String          @id @default(uuid())
+  endpointId    String          @map("endpoint_id")
+  deliveryId    String          @map("delivery_id")
+  event         String
+  payload       String
+  responseCode  Int?            @map("response_code")
+  responseBody  String?         @map("response_body")
+  latencyMs     Int?            @map("latency_ms")
+  attempt       Int             @default(1)
+  status        String          @default("PENDING") // PENDING | SUCCESS | FAILED
+  errorMessage  String?         @map("error_message")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+
+  endpoint      WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId, createdAt])
+  @@index([event, status])
+  @@map("webhook_logs")
+}
+
+model AutomationRule {
+  id              String           @id @default(uuid())
+  eventType       String           @unique @map("event_type") // invoice.created | invoice.reminder | invoice.overdue | payment.success | customer.isolated | customer.reactivated | customer.registered
+  name            String
+  description     String?
+  isEnabled       Boolean          @default(true) @map("is_enabled")
+  templateId      String?          @map("template_id")
+  sendWindowStart String           @default("07:00") @map("send_window_start")
+  sendWindowEnd   String           @default("21:00") @map("send_window_end")
+  respectWindow   Boolean          @default(false) @map("respect_window")
+  reminderDays    Int              @default(3) @map("reminder_days")
+  maxRetries      Int              @default(3) @map("max_retries")
+  priority        Int              @default(3)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  template        MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@index([eventType, isEnabled])
+  @@map("automation_rules")
+}
+
+model SystemSetting {
+  key         String   @id
+  value       String
+  isEncrypted Boolean  @default(false) @map("is_encrypted")
+  category    String   @default("general")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@map("system_settings")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorType  String   @map("actor_type") // admin | api_key | system | billing_webhook
+  actorId    String?  @map("actor_id")
+  actorLabel String?  @map("actor_label")
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  ipAddress  String?  @map("ip_address")
+  metadata   String?
+  userId     String?  @map("user_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([action, createdAt])
+  @@index([actorType])
+  @@map("audit_logs")
+}

@@ -1,0 +1,6 @@
+{
+  "name": "SAKHANET WHATSAPP CENTER",
+  "description": "Self-hosted WhatsApp Gateway & Automation Console for SakhaNet ISP Billing & PPPoE Notification Operations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,16 @@
+services:
+  sakhanet-wa-gateway:
+    build: .
+    container_name: sakhanet-whatsapp-center
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_URL=file:./sakhanet.db
+    volumes:
+      - ./database:/app/database
+      - ./storage:/app/storage
